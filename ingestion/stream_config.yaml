@@ -1,0 +1,57 @@
+# ingestion/stream_config.yaml
+# ============================================================================
+# HOI Pipeline — Stream Configuration Master Source of Truth
+# ============================================================================
+
+stream:
+
+  # ------------------------------------------------------------
+  # INPUT SOURCE (IMPORTANT: use clean, OS-safe filename)
+  # ------------------------------------------------------------
+  # Recommendation: rename your file to avoid spaces & symbols:
+  #   shopping_haul.mp4
+  # instead of messy YouTube title dumps
+  source_path: "videos/shopping_haul.mp4"
+
+  # ------------------------------------------------------------
+  # FRAME RESOLUTION
+  # ------------------------------------------------------------
+  target_width: 1280
+  target_height: 720
+
+  # ------------------------------------------------------------
+  # PROCESSING CONTROL
+  # ------------------------------------------------------------
+  frame_skip: 1
+
+  # ------------------------------------------------------------
+  # HAND TRACKING (MediaPipe / HandStream)
+  # ------------------------------------------------------------
+  max_hands: 2
+  detection_confidence: 0.5
+  tracking_confidence: 0.5
+
+  # ------------------------------------------------------------
+  # OBJECT DETECTION (YOLOv8 / ObjectStream)
+  # ------------------------------------------------------------
+  yolo_conf_threshold: 0.5
+
+  # COCO classes for HOI-focused detection
+  class_whitelist:
+    - 39   # bottle
+    - 41   # cup
+    - 46   # banana
+    - 47   # apple
+    - 51   # carrot
+    - 54   # doughnut
+    - 67   # dining table
+    - 73   # laptop
+    - 76   # keyboard
+    - 79   # oven
+
+  # ------------------------------------------------------------
+  # OUTPUT SETTINGS
+  # ------------------------------------------------------------
+  output_fps: 30.0
+  enable_preview: true
+  save_annotated_video: true

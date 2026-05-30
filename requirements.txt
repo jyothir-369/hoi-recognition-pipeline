@@ -1,0 +1,43 @@
+# =============================================================================
+# HOI Recognition Pipeline — Python Dependency Manifest
+# Project : Hand-Object Interaction CCTV AI Pipeline
+# Runtime : Python 3.10+
+# =============================================================================
+# All versions are pinned for fully reproducible environment builds.
+# Install with:  pip install -r requirements.txt
+# =============================================================================
+
+
+# -----------------------------------------------------------------------------
+# LAYER 1 — Core Computer Vision & Deep Learning Runtimes
+# -----------------------------------------------------------------------------
+
+# YOLOv8 object detection and pose estimation backbone (Ultralytics distribution)
+ultralytics==8.1.0
+
+# Google MediaPipe Hands kinematics skeleton tracking engine
+mediapipe==0.10.9
+
+
+# -----------------------------------------------------------------------------
+# LAYER 2 — Matrix Processing & Image Core
+# -----------------------------------------------------------------------------
+
+# Numerical array processing engine — required by all CV/DL frameworks
+numpy==1.24.3
+
+# OpenCV headless build — optimised for server and container deployments
+# (no GUI dependencies; suitable for both headless and display environments)
+opencv-python-headless==4.9.0.80
+
+
+# -----------------------------------------------------------------------------
+# LAYER 3 — Utility, Configuration & Data Management
+# -----------------------------------------------------------------------------
+
+# Structured YAML configuration parser — drives global_config and stream_config
+PyYAML==6.0.1
+
+# Albumentations augmentation pipeline — drives custom dataset augmentation
+# for the YOLOv8-Pose fine-tuning training pipeline
+albumentations==1.3.1

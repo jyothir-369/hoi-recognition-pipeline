@@ -1,0 +1,47 @@
+"""
+tests/__init__.py — HOI Pipeline Regression Test Suite Package Marker
+======================================================================
+
+Package Purpose
+---------------
+This module serves as the Python package initialization marker for the
+``tests/`` directory, making the entire test suite discoverable by:
+
+  - Python's native ``unittest`` test runner:
+        python -m unittest discover -s tests -v
+
+  - pytest auto-discovery:
+        pytest tests/ -v
+
+  - CI/CD pipeline test runners (GitHub Actions, Jenkins, GitLab CI)
+    that scan for test packages via standard Python packaging conventions.
+
+Test Suite Scope
+----------------
+This package governs all regression test harnesses for the Hand-Object
+Interaction (HOI) Recognition CCTV AI Pipeline. The test zones covered
+within this package are:
+
+  tests/test_fusion.py
+    Regression verification for ``pipeline.fusion_engine.FusionEngine``.
+    Covers coordinate de-normalization, boundary clipping, Point-in-Polygon
+    intersection logic, temporal hold state machine transitions, and
+    tracked-object memory cleanup.
+
+  tests/test_analytics.py
+    Regression verification for ``pipeline.motion_analyzer.MotionAnalyzer``.
+    Covers palm centroid geometric calculation, missing landmark safe
+    handling, EMA smoothing filter behavior, and STATIC / LOW MOTION /
+    ACTIVE MOTION velocity bracket classification.
+
+Architectural Contract
+----------------------
+No production pipeline code may be imported at package initialization time.
+All production imports are deferred to individual test module scope to
+preserve test isolation and prevent import-order side effects from
+contaminating unrelated test cases.
+
+Author : Principal Computer Vision QA and Reliability Engineer
+         HOI CCTV AI Pipeline Series
+Version: 1.0 — Production Baseline
+"""

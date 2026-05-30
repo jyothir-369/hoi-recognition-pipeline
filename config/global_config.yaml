@@ -1,0 +1,242 @@
+# =============================================================================
+# HOI Pipeline — Global Runtime Configuration Manifest
+# File: config/global_config.yaml
+#
+# Purpose:
+#   Authoritative parameter manifest governing all runtime thresholds,
+#   smoothing coefficients, and operational constraints across the three
+#   primary pipeline execution modules:
+#
+#     - run_pipeline.py      (frame loop orchestration & FPS governance)
+#     - fusion_engine.py     (interaction state machine hold window)
+#     - motion_analyzer.py   (EMA smoothing & motion classification bands)
+#
+# Loading Convention:
+#   All modules load this file at startup via:
+#       import yaml
+#       with open("config/global_config.yaml", "r") as f:
+#           cfg = yaml.safe_load(f)
+#   Parameters are then accessed via nested key traversal:
+#       cfg["pipeline"]["operational_dimensions"]["width"]
+#
+# Modification Policy:
+#   All numeric thresholds in this file are the single source of truth.
+#   No module may hard-code a value that appears here. Changes to any
+#   threshold must be applied only in this file to ensure consistent
+#   behavior across all pipeline components without requiring code edits.
+# =============================================================================
+
+
+# -----------------------------------------------------------------------------
+# Root Key: pipeline
+#
+# Governs hardware-level video decode parameters and execution speed targets
+# for the frame acquisition loop in run_pipeline.py.
+# -----------------------------------------------------------------------------
+pipeline:
+
+  operational_dimensions:
+    # -------------------------------------------------------------------------
+    # width: 1280  (pixels)
+    #
+    # Target horizontal resolution for the OpenCV VideoCapture decode buffer.
+    # Applied via:
+    #   cap.set(cv2.CAP_PROP_FRAME_WIDTH, cfg["pipeline"]["operational_dimensions"]["width"])
+    #
+    # Rationale:
+    #   1280×720 is the standard HD (720p) CCTV output resolution. Decoding
+    #   at native capture resolution eliminates rescaling artifacts that would
+    #   introduce sub-pixel coordinate drift in the fusion engine's
+    #   de-normalization transform:
+    #       X_pixel = int(x_normalized * Frame_Width)
+    #   Any mismatch between the declared width here and the actual decoded
+    #   frame width would cause systematic keypoint displacement errors
+    #   in Stream A landmark projection.
+    # -------------------------------------------------------------------------
+    width: 1280
+
+    # -------------------------------------------------------------------------
+    # height: 720  (pixels)
+    #
+    # Target vertical resolution for the OpenCV VideoCapture decode buffer.
+    # Applied via:
+    #   cap.set(cv2.CAP_PROP_FRAME_HEIGHT, cfg["pipeline"]["operational_dimensions"]["height"])
+    #
+    # Rationale:
+    #   Symmetric counterpart to width. Both dimensions must match the
+    #   physical pixel dimensions of the source video stream. Deviation
+    #   in height produces vertical keypoint offset errors in the
+    #   Point-in-Polygon containment test:
+    #       (y_min <= f_y <= y_max)
+    #   which would silently suppress valid INTERACTING state transitions.
+    # -------------------------------------------------------------------------
+    height: 720
+
+  # ---------------------------------------------------------------------------
+  # target_fps: 20  (frames per second)
+  #
+  # Governs the minimum required frame processing throughput for the
+  # run_pipeline.py main execution loop.
+  #
+  # Used in two operational contexts:
+  #   1. Frame timing enforcement:
+  #        frame_interval_ms = 1000.0 / target_fps  →  50ms per frame budget
+  #      Each full pipeline cycle (ingestion → dual-stream inference →
+  #      fusion → annotation → serialization) must complete within this
+  #      window to avoid frame queue accumulation and increasing end-to-end
+  #      latency on live streams.
+  #
+  #   2. VideoWriter initialization:
+  #        cv2.VideoWriter(..., fps=cfg["pipeline"]["target_fps"])
+  #      Ensures annotated output .mp4 playback speed matches the source
+  #      capture rate, preventing time-compressed or time-dilated output.
+  #
+  # Architectural Note:
+  #   Sub-50ms total frame latency (Objective O-1) maps directly to this
+  #   value: 1000ms / 20 FPS = 50ms maximum per-frame budget.
+  # ---------------------------------------------------------------------------
+  target_fps: 20
+
+
+# -----------------------------------------------------------------------------
+# Root Key: smoothing
+#
+# Controls temporal state persistence in fusion_engine.py to suppress
+# visual flickering artifacts caused by transient landmark dropout events.
+# -----------------------------------------------------------------------------
+smoothing:
+
+  # ---------------------------------------------------------------------------
+  # temporal_hold_frames: 3  (integer frame count)
+  #
+  # Defines the number of consecutive frames for which fusion_engine.py
+  # will maintain an object's "INTERACTING" state after the triggering
+  # fingertip contact is no longer geometrically detected.
+  #
+  # State Machine Behavior:
+  #   Frame N:     Fingertip (ID 4 or ID 8) intersects bounding box B_j.
+  #                → State transitions: IDLE → INTERACTING
+  #                → hold_counter resets to 0
+  #
+  #   Frame N+1:   Fingertip exits bounding box (landmark dropout or fast
+  #                withdrawal). hold_counter increments to 1.
+  #                → State remains: INTERACTING (hold active)
+  #
+  #   Frame N+2:   hold_counter = 2. State remains: INTERACTING.
+  #   Frame N+3:   hold_counter = 3. State remains: INTERACTING.
+  #
+  #   Frame N+4:   hold_counter = 4 > temporal_hold_frames (3).
+  #                → State transitions: INTERACTING → IDLE
+  #                → hold_counter resets to 0
+  #
+  # Physical Rationale:
+  #   At 20 FPS, 3 frames represent 150ms of real-time interaction. This
+  #   window is calibrated to be:
+  #     — Long enough to bridge rapid occlusion events (hand rotates behind
+  #       product for 1–2 frames during label inspection or weight assessment)
+  #     — Short enough to correctly log the interaction end-time within
+  #       a quarter-second window, preserving forensic event log accuracy
+  #       for downstream analytics and audit reporting.
+  #
+  # Implementation in fusion_engine.py:
+  #   if hold_counter > cfg["smoothing"]["temporal_hold_frames"]:
+  #       object_state[obj_id] = "IDLE"
+  #       hold_counter = 0
+  # ---------------------------------------------------------------------------
+  temporal_hold_frames: 3
+
+
+# -----------------------------------------------------------------------------
+# Root Key: motion_analysis
+#
+# Governs palm centroid smoothing and motion classification band boundaries
+# in motion_analyzer.py. All displacement values are in absolute pixels
+# at the operational_dimensions resolution (1280×720).
+# -----------------------------------------------------------------------------
+motion_analysis:
+
+  # ---------------------------------------------------------------------------
+  # ema_alpha: 0.30  (dimensionless float, range [0.0, 1.0])
+  #
+  # The Exponential Moving Average filter coefficient applied to the palm
+  # centroid position (x, y) tracked across consecutive frames.
+  #
+  # Mathematical Definition:
+  #   centroid_smooth[t] = (ema_alpha × centroid_raw[t])
+  #                      + ((1 - ema_alpha) × centroid_smooth[t-1])
+  #
+  #   With ema_alpha = 0.30:
+  #     centroid_smooth[t] = 0.30 × centroid_raw[t]
+  #                        + 0.70 × centroid_smooth[t-1]
+  #
+  # Filter Characteristics at alpha = 0.30:
+  #   — 30% weight on the current raw measurement (responsiveness)
+  #   — 70% weight on the accumulated history (inertial smoothing)
+  #   — Effective time constant τ ≈ 1 / alpha = ~3.3 frames
+  #   — Suppresses sub-pixel CCTV compression jitter (typically ±1–2px
+  #     noise amplitude) without lagging behind genuine fast-motion events
+  #     (approach and withdrawal phases with 20–60px/frame displacement)
+  #
+  # Calibration Note:
+  #   Higher alpha (e.g. 0.6–0.8) tracks raw motion more aggressively but
+  #   passes through more sensor noise. Lower alpha (e.g. 0.1–0.15) produces
+  #   a heavily smoothed centroid path but introduces tracking lag that
+  #   artificially suppresses ACTIVE MOTION classification during
+  #   fast withdrawal phases.
+  # ---------------------------------------------------------------------------
+  ema_alpha: 0.30
+
+  thresholds:
+    # -------------------------------------------------------------------------
+    # static_floor: 3.0  (pixels)
+    #
+    # Maximum inter-frame EMA-smoothed palm centroid displacement below which
+    # the hand is classified as STATIC.
+    #
+    # Motion Classification Logic (motion_analyzer.py):
+    #   displacement = euclidean_distance(centroid_smooth[t], centroid_smooth[t-1])
+    #
+    #   if displacement < static_floor:           → STATIC
+    #   elif displacement < active_ceiling:       → LOW MOTION
+    #   else:                                     → ACTIVE MOTION
+    #
+    # Physical Correspondence (at 1280×720, 20 FPS):
+    #   A displacement of 3.0px represents approximately 0.23% of frame width
+    #   per frame. At 20 FPS this corresponds to a real-world hand velocity of
+    #   roughly 1–3 cm/second at typical surveillance camera mounting distances
+    #   (2–4 meters overhead). This correctly identifies the zero-velocity
+    #   Grasping & Grabbing phase (Phase 3) where the hand encircles the
+    #   product and momentarily freezes before withdrawal.
+    #
+    # Integration in motion_analyzer.py:
+    #   if displacement < cfg["motion_analysis"]["thresholds"]["static_floor"]:
+    #       motion_state = "STATIC"
+    # -------------------------------------------------------------------------
+    static_floor: 3.0
+
+    # -------------------------------------------------------------------------
+    # active_ceiling: 15.0  (pixels)
+    #
+    # Minimum inter-frame EMA-smoothed palm centroid displacement above which
+    # the hand is classified as ACTIVE MOTION.
+    #
+    # Physical Correspondence (at 1280×720, 20 FPS):
+    #   A displacement of 15.0px represents approximately 1.17% of frame width
+    #   per frame. At 20 FPS, this corresponds to a sustained hand velocity
+    #   of roughly 6–12 cm/second at standard mounting distance — consistent
+    #   with the Approach Phase (Phase 1) and Withdrawal Phase (Phase 4)
+    #   where the shopper's arm extends rapidly toward or retracts from the
+    #   shelf item.
+    #
+    # The range [static_floor, active_ceiling) = [3.0px, 15.0px) maps to
+    # the LOW MOTION band, which corresponds to the Selection & Inspection
+    # Phase (Phase 2) where the hand decelerates as fingers spread to
+    # conform to the product shape.
+    #
+    # Integration in motion_analyzer.py:
+    #   elif displacement < cfg["motion_analysis"]["thresholds"]["active_ceiling"]:
+    #       motion_state = "LOW MOTION"
+    #   else:
+    #       motion_state = "ACTIVE MOTION"
+    # -------------------------------------------------------------------------
+    active_ceiling: 15.0

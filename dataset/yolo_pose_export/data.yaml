@@ -1,0 +1,106 @@
+# =============================================================================
+# HOI Pipeline — YOLOv8-Pose Dataset Configuration
+# File: dataset/yolo_pose_export/data.yaml
+#
+# Purpose:
+#   Declares dataset split paths, class taxonomy, and keypoint geometry
+#   schema for training a custom 21-point hand keypoint regression model
+#   on mall CCTV footage via the Ultralytics training API.
+#
+# Usage:
+#   Referenced exclusively by train_pose.py and the Ultralytics YOLO
+#   .train() invocation via the `data` argument.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Base Dataset Root Path
+# All train/val/test paths below are resolved relative to this anchor.
+# When running train_pose.py from the monorepo root, this resolves to:
+#   <repo_root>/dataset/yolo_pose_export/
+# -----------------------------------------------------------------------------
+path: ./dataset/yolo_pose_export
+
+# -----------------------------------------------------------------------------
+# Dataset Split Mappings
+# Each value is a subdirectory path relative to `path` above.
+# Expected internal layout per split:
+#   images/train/   — input JPEG frames for training
+#   labels/train/   — corresponding YOLO keypoint .txt annotation files
+#   images/val/     — held-out validation frames (10% of total)
+#   labels/val/     — validation annotation files
+#   images/test/    — final blind test split (10% of total)
+#   labels/test/    — test annotation files
+# -----------------------------------------------------------------------------
+train: images/train
+val:   images/val
+test:  images/test
+
+# -----------------------------------------------------------------------------
+# Class Taxonomy
+# nc: total number of object classes the detection head must regress.
+#   Set to 1 because this pipeline detects a single semantic target: human hands.
+#
+# names: ordered list mapping integer class index → human-readable label.
+#   Index 0 → 'hand'
+#   All bounding box class predictions from the model will carry class ID 0.
+# -----------------------------------------------------------------------------
+nc: 1
+names:
+  0: hand
+
+# -----------------------------------------------------------------------------
+# Keypoint Shape Configuration
+# kpt_shape: [num_keypoints, num_dimensions_per_keypoint]
+#
+#   num_keypoints = 21
+#     Reflects the complete MediaPipe 21-point hand skeleton schema:
+#       ID  0  — Wrist
+#       ID  1  — Thumb CMC
+#       ID  2  — Thumb MCP
+#       ID  3  — Thumb IP
+#       ID  4  — Thumb Tip           ← Primary interaction vector
+#       ID  5  — Index Finger MCP
+#       ID  6  — Index Finger PIP
+#       ID  7  — Index Finger DIP
+#       ID  8  — Index Finger Tip    ← Primary interaction vector
+#       ID  9  — Middle Finger MCP
+#       ID 10  — Middle Finger PIP
+#       ID 11  — Middle Finger DIP
+#       ID 12  — Middle Finger Tip
+#       ID 13  — Ring Finger MCP
+#       ID 14  — Ring Finger PIP
+#       ID 15  — Ring Finger DIP
+#       ID 16  — Ring Finger Tip
+#       ID 17  — Pinky MCP
+#       ID 18  — Pinky PIP
+#       ID 19  — Pinky DIP
+#       ID 20  — Pinky Tip
+#
+#   num_dimensions_per_keypoint = 3
+#     Dimension 0: x  — horizontal pixel coordinate (normalized [0.0, 1.0])
+#     Dimension 1: y  — vertical pixel coordinate   (normalized [0.0, 1.0])
+#     Dimension 2: v  — visibility flag
+#                       0 = not labeled / not visible
+#                       1 = labeled but occluded
+#                       2 = labeled and fully visible
+# -----------------------------------------------------------------------------
+kpt_shape: [21, 3]
+
+# -----------------------------------------------------------------------------
+# Horizontal Flip Keypoint Symmetry Index Array (flip_idx)
+#
+# Purpose:
+#   When a training image is horizontally mirrored, the Ultralytics augmentation
+#   engine uses this array to remap keypoint indices so that joint annotations
+#   remain anatomically correct post-flip.
+#
+# Single-Hand Identity Mapping Rationale:
+#   This pipeline operates on a SINGLE-HAND detection target. Unlike full-body
+#   pose models (which must swap left/right shoulder, hip, knee pairs on flip),
+#   a single isolated hand has no paired contralateral joints to exchange.
+#   Each joint ID maps to itself, preserving annotation integrity through all
+#   horizontal mirror augmentation passes without phantom joint transposition.
+#
+#   flip_idx[i] = i  for all i in {0, 1, ..., 20}
+# -----------------------------------------------------------------------------
+flip_idx: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
